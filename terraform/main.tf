@@ -57,7 +57,7 @@ data "aws_ami" "ubuntu" {
   }
 }
 
-resource "aws_key_pair" "app" {
+resource "aws_key_pair" "deployer" {
   key_name   = "${var.project_name}-${var.app_name}-key"
   public_key = var.public_key
 
@@ -66,7 +66,7 @@ resource "aws_key_pair" "app" {
   }
 }
 
-resource "aws_security_group" "app" {
+resource "aws_security_group" "app_sg" {
   name        = "${var.project_name}-${var.app_name}-sg"
   description = "Security group for ${var.app_name} application"
   vpc_id      = data.aws_vpc.default.id
@@ -113,26 +113,32 @@ resource "aws_security_group" "app" {
   lifecycle {
     create_before_destroy = true
   }
+
+  tags = {
+    Name    = "${var.project_name}-${var.app_name}-sg"
+    Project = var.project_name
+    App     = var.app_name
+  }
 }
 
 resource "aws_instance" "app" {
   ami                         = data.aws_ami.ubuntu.id
   instance_type               = var.instance_type
-  key_name                    = aws_key_pair.app.key_name
+  key_name                    = aws_key_pair.deployer.key_name
   subnet_id                   = tolist(data.aws_subnets.default.ids)[0]
-  vpc_security_group_ids      = [aws_security_group.app.id]
+  vpc_security_group_ids      = [aws_security_group.app_sg.id]
   associate_public_ip_address = true
 
   root_block_device {
-    volume_size = 20
-    volume_type = "gp3"
+    volume_size           = 20
+    volume_type           = "gp3"
+    delete_on_termination = true
   }
 
   tags = {
-    Name        = "${var.project_name}-${var.app_name}"
-    Project     = var.project_name
-    App         = var.app_name
-    ManagedBy   = "terraform"
+    Name    = "${var.project_name}-${var.app_name}"
+    Project = var.project_name
+    App     = var.app_name
   }
 }
 
@@ -144,6 +150,6 @@ output "instance_id" {
   value = aws_instance.app.id
 }
 
-output "public_ip" {
-  value = aws_instance.app.public_ip
+output "public_dns" {
+  value = aws_instance.app.public_dns
 }
